@@ -3,12 +3,12 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from sklearn.metrics import roc_curve, auc, confusion_matrix
 from federated_learning import federated_learning_with_early_stopping
-from evaluation import evaluate_model, calculate_metrics, print_evaluation_results
+from evaluation import evaluate_model, predict_proba, calculate_metrics, print_evaluation_results
 from performance import PerformanceMonitor
 from data_preprocessing import split_data_among_clients, load_and_preprocess_data
 from model import CirrhosisPredictor
 
-def run_federated_experiments(X_train_tensor, y_train_tensor, X_test_tensor, y_test_tensor, num_runs=3, num_clients=20):
+def run_federated_experiments(X_train_tensor, y_train_tensor, X_val_tensor, y_val_tensor, X_test_tensor, y_test_tensor, num_runs=3, num_clients=20):
     all_round_accuracies = []
     run_metrics = []
     
@@ -21,7 +21,7 @@ def run_federated_experiments(X_train_tensor, y_train_tensor, X_test_tensor, y_t
         
         # Run federated learning
         trained_model, round_accuracies, security_true_labels, security_pred_labels, security_scores, attack_metrics = federated_learning_with_early_stopping(
-            global_model, client_data, X_test_tensor, y_test_tensor, monitor=monitor
+            global_model, client_data, X_val_tensor, y_val_tensor, monitor=monitor
         )
         
         all_round_accuracies.append(round_accuracies)
@@ -95,7 +95,7 @@ def run_federated_experiments(X_train_tensor, y_train_tensor, X_test_tensor, y_t
         
         # Model performance metrics
         y_true = y_test_tensor.numpy()
-        y_scores = trained_model(X_test_tensor).detach().numpy()
+        y_scores = predict_proba(trained_model, X_test_tensor).numpy()
         y_pred = np.argmax(y_scores, axis=1)
         
         cm_model = confusion_matrix(y_true, y_pred)
@@ -166,7 +166,7 @@ def run_federated_experiments(X_train_tensor, y_train_tensor, X_test_tensor, y_t
     for i, accuracies in enumerate(all_round_accuracies):
         plt.plot(range(1, len(accuracies) + 1), accuracies, label=f'Test Run {i + 1}', marker='o')
     plt.xlabel('Federation Round', fontsize=16)
-    plt.ylabel('Test Accuracy', fontsize=16)
+    plt.ylabel('Validation Accuracy', fontsize=16)
     plt.xticks(fontsize=13)
     plt.yticks(fontsize=13)
     plt.title('Accuracy Across Federation Rounds for 3 Test Runs', fontsize=16)
@@ -217,7 +217,7 @@ def run_federated_experiments(X_train_tensor, y_train_tensor, X_test_tensor, y_t
     plt.savefig('results/performance_metrics.png')
     plt.show()
 
-def run_scalability_experiment(X_train_tensor, y_train_tensor, X_test_tensor, y_test_tensor, client_counts):
+def run_scalability_experiment(X_train_tensor, y_train_tensor, X_val_tensor, y_val_tensor, X_test_tensor, y_test_tensor, client_counts):
     scalability_data = []
     
     for num_clients_scale in client_counts:
@@ -228,7 +228,7 @@ def run_scalability_experiment(X_train_tensor, y_train_tensor, X_test_tensor, y_
         global_model = CirrhosisPredictor(input_dim)
         
         trained_model, round_accuracies, security_true_labels, security_pred_labels, security_scores, _ = federated_learning_with_early_stopping(
-            global_model, client_data, X_test_tensor, y_test_tensor, monitor=monitor
+            global_model, client_data, X_val_tensor, y_val_tensor, monitor=monitor
         )
         
         report = monitor.generate_report()
@@ -267,7 +267,7 @@ def run_scalability_experiment(X_train_tensor, y_train_tensor, X_test_tensor, y_
     plt.savefig('results/scalability_metrics.png')
     plt.show()
 
-def run_accuracy_experiments(X_train_tensor, y_train_tensor, X_test_tensor, y_test_tensor, file_path):
+def run_accuracy_experiments(X_train_tensor, y_train_tensor, X_val_tensor, y_val_tensor, X_test_tensor, y_test_tensor, file_path):
     # Experiment 1: Accuracy vs Number of Clients
     print("\n=== Experiment: Accuracy vs Number of Clients ===")
     client_counts = list(range(2, 21, 2))
@@ -281,7 +281,7 @@ def run_accuracy_experiments(X_train_tensor, y_train_tensor, X_test_tensor, y_te
         global_model = CirrhosisPredictor(input_dim)
         
         trained_model, round_accuracies, _, _, _, _ = federated_learning_with_early_stopping(
-            global_model, client_data, X_test_tensor, y_test_tensor, monitor=monitor
+            global_model, client_data, X_val_tensor, y_val_tensor, monitor=monitor
         )
         
         accuracy = evaluate_model(trained_model, X_test_tensor, y_test_tensor)
@@ -323,7 +323,7 @@ def run_accuracy_experiments(X_train_tensor, y_train_tensor, X_test_tensor, y_te
         global_model = CirrhosisPredictor(input_dim)
         
         trained_model, round_accuracies, _, _, _, _ = federated_learning_with_early_stopping(
-            global_model, client_data, X_test_tensor, y_test_tensor, monitor=monitor
+            global_model, client_data, X_val_tensor, y_val_tensor, monitor=monitor
         )
         
         accuracy = evaluate_model(trained_model, X_test_tensor, y_test_tensor)
