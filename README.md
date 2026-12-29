@@ -5,21 +5,21 @@ This repository contains a federated learning (FL) system that predicts liver ci
 > Frederick Ayensu, Claude Turner and Isaac Osunmakinde, "Enhancing Federated Learning Security with a Defense Framework Against Adversarial Attacks in Privacy-Sensitive Healthcare Applications", IJACSA 16(5), 2025, [doi:10.14569/IJACSA.2025.0160501](https://doi.org/10.14569/IJACSA.2025.0160501)
 
 > [!WARNING]
-> **The accuracy figures do not apply to new patients.** The 25,000 rows of the dataset were generated from the records of only 418 patients, and all patients in the test set also have rows in the training set. The figures show how well the model recognizes patients it has already seen, not how it would perform in a clinic.
+> **The accuracy figures do not apply to new patients.** The 25,000 rows of the public Kaggle dataset were generated from the records of 418 patients, and all patients in the test set also have rows in the training set. The figures show how well the model recognizes patients it has already seen, not how it would perform in a clinic.
 
 ## Corrected results
 
-The original code had errors in the attack simulation, the defense and the evaluation, so these results differ from those in the paper. [CORRECTIONS.md](CORRECTIONS.md) lists every error and change.
+This version corrects errors in the attack simulation, the defense and the evaluation. Its results replace those in the paper. [CORRECTIONS.md](CORRECTIONS.md) lists every correction.
 
-| | Paper | Errors corrected, original training settings | This version |
-|---|---|---|---|
-| Accuracy of the defended system, under attack | 86.0% | 74.8% ± 0.2 | 78.2% ± 0.7 |
-| Accuracy of an undefended system, without attacks | 90.1% | 76.6% ± 0.8 | 78.9% ± 0.5 |
-| Accuracy of an undefended system, under attack | not tested | 46.8% ± 6.1 | 33.2% ± 2.7 |
-| Attacks detected | 84.3% | 91.3% ± 4.4 | 90.7% ± 1.4 |
-| Honest clients rejected by mistake | 0.15% | 2.2% ± 1.2 | 0.7% ± 0.4 |
+| | Paper | Corrected |
+|---|---|---|
+| Accuracy of the defended system, under attack | 86.0% | 74.8% ± 0.2 |
+| Accuracy of an undefended system, without attacks | 90.1% | 76.6% ± 0.8 |
+| Accuracy of an undefended system, under attack | not tested | 46.8% ± 6.1 |
+| Attacks detected | 84.3% | 91.3% ± 4.4 |
+| Honest clients rejected by mistake | 0.15% | 2.2% ± 1.2 |
 
-These are means ± standard deviations over five random seeds, on test rows without an exact copy in the training set.
+These are means ± standard deviations over five random seeds, on test rows without an exact copy in the training set. The training settings are unchanged.
 
 ![Initial Federated Learning Setup](fl_architecture.png)
 ![Defense-Enhanced Federated Learning Setup](FL-enhanced.png)
@@ -75,7 +75,7 @@ liver-cirrhosis-stage-predictor-federated-learning/
   - ReLU activations and 10% dropout for regularization. The output is logits.
 
 ### 3. Federated Learning (`federated_learning.py`)
-- Trains for 300 rounds, with 10 local epochs per client in each round.
+- Trains with 30 local epochs per client in each round, until accuracy on the validation set has not improved for 5 rounds, or for 100 rounds.
 - Integrates client-side training with gradient clipping, noise and adversarial training.
 - Simulates attacks (data poisoning, model poisoning, backdoor, MITM) with a 20% probability per client in each round.
 - Uses `FederatedDefender` for secure aggregation and attack detection.
@@ -142,7 +142,7 @@ pip install -r requirements.txt
 
 ### Data
 
-The dataset is in `data/liver_cirrhosis.csv`. It contains patient features and a 'Stage' column with values 1, 2, 3. To see how its rows trace back to 418 patients:
+The dataset is in `data/liver_cirrhosis.csv` and comes from [Kaggle](https://www.kaggle.com/datasets/aadarshvelu/liver-cirrhosis-stage-classification/data). It contains patient features and a 'Stage' column with values 1, 2, 3. As published there, 15,361 of its 25,000 rows repeat an earlier row ([Arifin et al., 2025](https://jurnal.polibatam.ac.id/index.php/JAIC/article/download/11011/3051) report the same number). To see how the rows trace back to 418 patients:
 
 ```bash
 python src/check_patient_overlap.py
@@ -156,7 +156,7 @@ To repeat one run from the results table, choose a system (`defended`, `baseline
 python src/run_corrected.py defended 1 defended_1.json
 ```
 
-On one core of a 2.8 GHz server processor, a run of the defended system takes about 75 minutes and a run of an undefended system about 50. With Python 3.13, PyTorch 2.16 and NumPy 2.5 the results repeat to the last digit (checked with seed 1). With other versions or on another processor, the same seed can give a somewhat different result.
+On one core of a server processor, a run takes between 3 and 30 minutes, depending on when training stops. With Python 3.13, PyTorch 2.16 and NumPy 2.5, the results repeat to the last digit (checked with seed 1). With other versions or on another type of processor, rounding differences can change when training stops, and with it the result.
 
 To run all experiments and save the figures in `results/`:
 
@@ -164,7 +164,7 @@ To run all experiments and save the figures in `results/`:
 python src/main.py
 ```
 
-This trains the defended system 33 times, which takes more than a day on the same processor.
+This trains the defended system 33 times, which takes several hours.
 
 To test the corrections, which takes a few seconds:
 
@@ -185,12 +185,12 @@ python -m unittest discover tests
 ## Results
 
 - `results/corrected/runs.csv`: The results of every run on the test set, one row per run.
-- `results/published/`: Figures and log of the original code. The corrected results above supersede them.
+- `results/published/`: The figures and log from before the corrections. The results above replace them.
 
 ## Privacy and Security
 
 - Privacy: Data stays local and noise is added to the gradients, but there is no formal privacy guarantee.
-- Security: The defenses are tuned to the simulated attacks. Backdoor and data poisoning attacks are caught by checks that run on the client, which a real attacker could skip.
+- Security: The defenses are designed for the simulated attacks. Backdoor and data poisoning attacks are caught by checks that run on the client, which a real attacker could skip.
 - Encryption: Simulated only. It does not protect model updates.
 
 [CORRECTIONS.md](CORRECTIONS.md#limitations-that-remain) has more on these limitations.
