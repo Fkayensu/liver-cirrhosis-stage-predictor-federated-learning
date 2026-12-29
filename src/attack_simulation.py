@@ -63,8 +63,7 @@ def mitm_attack(model_update, attack_strength=2.0):
     Simulate a man-in-the-middle attack that tampers with updates in transit by adding
     Gaussian noise scaled by attack_strength to every transmitted parameter.
 
-    Correction: the original code only changed dicts and tensors, but encrypted parameters are
-    sent as flat lists, so the attack had no effect. It also marked the update as malicious.
+    Correction 2: encrypted parameters are sent as arrays, so the attack changes those as well as tensors.
     """
     modified_update = {}
     for key, param in model_update.items():

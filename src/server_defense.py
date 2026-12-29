@@ -60,8 +60,8 @@ class FederatedDefender:
             if self.monitor:
                 self.monitor.start_timer('aggregation')
                 self.monitor.stop_timer('aggregation')  # Keep timing consistent
-                # Correction: the training loop already records the clients rejected locally. The original
-                # code recorded them here as well, so attackers counted twice when all clients were rejected.
+                # Correction 3: the training loop already records the clients rejected locally, so they are not
+                # recorded again here.
             return [], []
         
         if self.monitor:
@@ -79,9 +79,8 @@ class FederatedDefender:
         for i, vec in enumerate(param_matrix):
             z_scores = self._robust_zscore(vec)
             variance_score = np.var(vec) * 0.22  # Increased weight
-            # Correction: the original code added a kurtosis term if the update was labeled 'backdoor' and
-            # a second variance term if it was labeled 'mitm'. The server cannot know these labels, so the
-            # score now uses the update's values only.
+            # Correction 1: the score depends only on the values of the update, because the server cannot know
+            # which updates are attacks.
             # Note: the median robust z-score is 1 for every update, because the MAD is by definition the
             # median distance from the median. What tells updates apart is the variance of their values.
             combined_score = np.median(z_scores) + variance_score
@@ -168,8 +167,8 @@ class FederatedDefender:
                 return False
         
         if not self.best_global_model or accuracy > max(self.accuracy_history, default=0):
-            # Correction: state_dict() returns references to the live weights, so in the original code the
-            # stored best model changed with every update and a rollback restored nothing. Store a copy.
+            # Correction 4: state_dict() returns references to the live weights, so the best model is stored as a
+            # copy that later updates cannot change.
             self.best_global_model = copy.deepcopy(model.state_dict())
             
         self.accuracy_history.append(accuracy)

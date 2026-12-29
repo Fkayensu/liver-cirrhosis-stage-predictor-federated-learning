@@ -52,8 +52,8 @@ def generate_adversarial_examples(model, loss_fn, x, y, epsilon=0.1, clamp_input
     loss.backward()
     # FGSM update: add epsilon * sign(gradient)
     x_adv = x_adv + epsilon * x_adv.grad.sign()
-    # Correction: the original code clamped the examples to [0, 1]. The inputs are standardized (mean 0,
-    # SD 1), so that replaced every negative value with 0. clamp_inputs=True restores the clamp.
+    # Correction 8: the examples are not clamped to [0, 1]. The inputs are standardized (mean 0, SD 1), so a
+    # clamp would replace every negative value with 0. clamp_inputs=True brings it back.
     if clamp_inputs:
         x_adv = torch.clamp(x_adv, 0, 1)
     return x_adv.detach()
@@ -115,10 +115,9 @@ def client_local_train(model, data, epochs=30, lr=0.001,
       adv_epsilon    : Perturbation magnitude for adversarial examples.
       adv_ratio      : Fraction of each batch to be replaced with adversarial examples.
       local_val_data : Tuple (x_val, y_val) for local model validation post-training.
-      clamp_adv      : True clamps the adversarial examples to [0, 1], as the original code did.
-      paper_adv_loss : True trains on 0.5 * clean loss + 0.5 * adversarial loss, as intended. False keeps
-                       the behavior of the original code, where the gradient computed to generate the
-                       adversarial examples was left in place and added to that of the loss.
+      clamp_adv      : True clamps the adversarial examples to [0, 1], as before correction 8.
+      paper_adv_loss : True trains on 0.5 * clean loss + 0.5 * adversarial loss, as intended. False also adds
+                       the gradient left over from generating the adversarial examples, as before correction 9.
       
     Returns:
       Updated model state_dict.

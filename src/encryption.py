@@ -9,9 +9,8 @@ class EncryptionSimulator:
 
     Attributes:
         key_length (int): The simulated key length for encryption.
-        exact (bool): True makes decrypt() remove exactly the noise that encrypt() added. False keeps the
-            behavior of the original code, where decrypt() subtracted new noise and left a random error
-            (SD 0.014) on every value.
+        exact (bool): True makes decrypt() remove exactly the noise that encrypt() added. With False, as before
+            correction 10, decrypt() subtracts new noise, which leaves a random error (SD 0.014) on every value.
     """
     def __init__(self, key_length=2048, exact=True):
         """
@@ -66,7 +65,7 @@ def encrypt_vector(encryption_simulator, vector):
     Returns:
         numpy.ndarray: The encrypted values.
     """
-    # Works on the whole array at once. The original code looped over the elements, which was much slower.
+    # Works on the whole array at once, which is much faster than a loop over its elements.
     vector = vector.detach().cpu().numpy() if hasattr(vector, 'detach') else np.asarray(vector, dtype=np.float64)
     return encryption_simulator.encrypt(vector)
 

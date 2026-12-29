@@ -12,18 +12,18 @@ class CirrhosisPredictor(nn.Module):
     Args:
         input_dim (int): The number of input features.
         output_dim (int, optional): The number of output classes. Defaults to 3.
-        softmax_output (bool, optional): True adds the softmax layer of the original code (see below).
+        softmax_output (bool, optional): True adds a softmax layer, as before correction 7 (see below).
             Defaults to False.
         dropout (float, optional): Dropout rate after the first two hidden layers. Defaults to 0.1, the value
-            in the paper (the original code used 0.3).
+            in the paper (0.3 before correction 11).
 
     Attributes:
         fc (nn.Sequential): The sequence of fully connected layers that make up the model.
     """
     def __init__(self, input_dim, output_dim=3, softmax_output=False, dropout=0.1):
         super(CirrhosisPredictor, self).__init__()
-        # Correction: the original code ended in a softmax layer. nn.CrossEntropyLoss applies log-softmax
-        # itself, so the softmax was applied twice, which squashes the loss and slows learning.
+        # Correction 7: the model returns logits. nn.CrossEntropyLoss applies log-softmax itself, so a softmax
+        # layer here would apply it twice, which squashes the loss and slows learning.
         layers = [
             nn.Linear(input_dim, 256),
             nn.ReLU(),

@@ -116,8 +116,7 @@ def federated_learning_with_early_stopping(
 ):
     """
     Train the defended system. The rounds, patience, local epochs and learning rate are those of the original
-    code. That code also had the errors that clamp_adv=True, exact_decryption=False and paper_adv_loss=False
-    bring back.
+    code. clamp_adv=True, paper_adv_loss=False and exact_decryption=False switch corrections 8, 9 and 10 off.
 
       patience          rounds without improvement before stopping; None trains for all max_rounds
       enable_defense    leave this on: without it, the server does not aggregate at all, so nothing is learned.
@@ -137,7 +136,7 @@ def federated_learning_with_early_stopping(
     accuracy_history = deque(maxlen=patience)
     encryption_simulator = EncryptionSimulator(exact=exact_decryption)
     defender = FederatedDefender(
-        # Correction: the server checks the model on a separate validation set. The original code used the test set.
+        # Correction 5: the server checks the model on a separate validation set, not on the test set.
         validation_data=(X_val_tensor, y_val_tensor),
         warmup_rounds=warmup_rounds,
         min_clients=max(5, len(client_data) // 4),
@@ -227,9 +226,8 @@ def federated_learning_with_early_stopping(
 
             if not enhanced_local_data_validation(client_X, client_y):
                 print(f"Skipping client {client_idx + 1} due to poor data quality. Attack applied: {attack_type}")
-                # Correction: every rejected client counts as detected, malicious or not. The original code
-                # set 'detected' to the true label and did not record honest clients that were rejected, so
-                # they never counted as false positives.
+                # Correction 3: every rejected client counts as detected, malicious or not, so that honest clients
+                # rejected by their own checks count as false positives.
                 all_client_status[client_idx] = {
                     'is_malicious': attack_info['is_malicious'],
                     'attack_type': attack_type,
@@ -306,8 +304,8 @@ def federated_learning_with_early_stopping(
                     round_attack_counters['mitm'] += 1
                 attack_info = {'is_malicious': True, 'attack_type': 'mitm'}
             
-            # Correction: the original code added the attack label (is_malicious, attack_type) to the update
-            # sent to the server. The label now stays in all_client_status, for the evaluation only.
+            # Correction 1: the update is sent without its attack label. The label stays in all_client_status,
+            # for the evaluation only.
             client_models.append(encrypted_state)
             client_data_sizes.append(len(x_train))
             client_indices.append(client_idx)
@@ -331,8 +329,8 @@ def federated_learning_with_early_stopping(
             filtered_models = [client_models[i] for i in valid_indices]
             global_model = defender.secure_aggregate(global_model, filtered_models, client_data_sizes)
         
-        # Correction: the original code skipped the rest of the round after a rollback, including the
-        # attack-specific metrics and the early-stopping check. These rounds now count like any other.
+        # Correction 4: a round with a rollback counts like any other, in the attack-specific metrics and in the
+        # early-stopping check.
         if not defender.verify_global_model(global_model):
             print("Model rollback due to verification failure")
         else:

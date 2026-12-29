@@ -1,8 +1,7 @@
 """
 Undefended baseline: plain weighted FedAvg, as in commit 6eb8324 (17 Feb 2025), the last version
-before the defenses were added. The repository had no baseline after that, so its results could not
-be reproduced. Attacks can be switched on, with the same attack mix as in the defended system, so
-that the two can be compared under attack.
+before the defenses were added. Attacks can be switched on, with the same attack mix as in the
+defended system, so that the two can be compared under attack.
 """
 import copy
 import time
@@ -43,9 +42,9 @@ def baseline_federated_learning(global_model, client_data, X_val, y_val, with_at
                                 patience=7, min_delta=0.001, max_rounds=100,
                                 local_epochs=30, local_lr=0.001, model_kwargs=None):
     """
-    The defaults are the settings of commit 6eb8324. Early stopping uses the validation set, where that commit
-    used the test set; patience=None trains for all max_rounds. The best validation round is kept for reference,
-    as in federated_learning.py.
+    The defaults are the settings of commit 6eb8324, except that early stopping uses the validation set instead of
+    the test set. patience=None trains for all max_rounds. The best validation round is kept for reference, as in
+    federated_learning.py.
 
     Returns the model of the last round, the number of rounds and the mean time per round in seconds.
     """

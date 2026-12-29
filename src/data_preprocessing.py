@@ -32,14 +32,14 @@ def split_rows(X, y, val_size=0.1, test_size=0.1, random_state=42, dedup_train=F
     """
     Row numbers of the training, validation and test sets.
 
-    Correction: 61% of the rows in the dataset repeat an earlier row. The original 90/10 random split left 71%
-    of the test rows with an exact copy in training, and the test set was also used for rollback, model
-    selection and early stopping. Here
+    Corrections 5 and 6: 15,361 of the 25,000 rows in the Kaggle dataset repeat an earlier row, so a random split
+    of the rows leaves most test rows with an exact copy in training. Here
       - rows with identical features always end up in the same set, so no validation or test row was seen in
         training;
       - repeated rows are removed from the validation and test sets, and with dedup_train=True from the
         training set too;
-      - a separate validation set is held out for the server.
+      - the server gets a separate validation set for rollback and early stopping, so that the test set is not used
+        during training.
     The rows of one patient can still be in more than one set: see the warning in the README and
     check_patient_overlap.py.
     """
