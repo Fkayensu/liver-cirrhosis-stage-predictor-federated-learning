@@ -15,7 +15,7 @@ from model import CirrhosisPredictor
 from evaluation import evaluate_model
 from attack_simulation import data_poisoning_attack, model_poisoning_attack, backdoor_attack, mitm_attack
 
-def train_local_model(model, data, epochs=10, lr=0.003):
+def train_local_model(model, data, epochs=30, lr=0.001):
     criterion = nn.CrossEntropyLoss()
     optimizer = optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-5)
     model.train()
@@ -40,13 +40,12 @@ def aggregate_models(global_model, client_models, client_data_sizes):
     global_model.load_state_dict(global_state_dict)
 
 def baseline_federated_learning(global_model, client_data, X_val, y_val, with_attacks=False,
-                                patience=None, min_delta=0.001, max_rounds=300,
-                                local_epochs=10, local_lr=0.003, model_kwargs=None):
+                                patience=7, min_delta=0.001, max_rounds=100,
+                                local_epochs=30, local_lr=0.001, model_kwargs=None):
     """
-    The defaults are the corrected settings; commit 6eb8324 used patience=7, max_rounds=100, local_epochs=30
-    and local_lr=0.001. patience=None trains for all max_rounds; otherwise early stopping uses the validation
-    set, where that commit used the test set. The best validation round is kept for reference, as in
-    federated_learning.py.
+    The defaults are the settings of commit 6eb8324. Early stopping uses the validation set, where that commit
+    used the test set; patience=None trains for all max_rounds. The best validation round is kept for reference,
+    as in federated_learning.py.
 
     Returns the model of the last round, the number of rounds and the mean time per round in seconds.
     """

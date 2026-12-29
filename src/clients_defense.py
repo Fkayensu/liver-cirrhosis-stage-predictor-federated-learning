@@ -93,7 +93,7 @@ def local_model_validation(model, x_val, y_val, accuracy_threshold=0.5):
 # Integrated Client Training Function
 ######################################################################
 
-def client_local_train(model, data, epochs=10, lr=0.003,
+def client_local_train(model, data, epochs=30, lr=0.001,
                        enable_dp=False, dp_clip=1.0, dp_noise_scale=0.01,
                        enable_adv=False, adv_epsilon=0.1, adv_ratio=0.5,
                        local_val_data=None, clamp_adv=False, paper_adv_loss=True):

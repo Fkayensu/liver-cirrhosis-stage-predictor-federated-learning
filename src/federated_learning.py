@@ -102,22 +102,22 @@ def federated_learning_with_early_stopping(
     client_data,
     X_val_tensor,
     y_val_tensor,
-    max_rounds=300,
-    patience=None,
+    max_rounds=100,
+    patience=5,
     min_delta=0.001,
     enable_defense=True,
     monitor=None,
-    local_epochs=10,
-    local_lr=0.003,
+    local_epochs=30,
+    local_lr=0.001,
     model_kwargs=None,
     clamp_adv=False,
     exact_decryption=True,
     paper_adv_loss=True
 ):
     """
-    Train the defended system. The defaults are the corrected settings; the original code used
-    max_rounds=100, patience=5, local_epochs=30, local_lr=0.001, clamp_adv=True, exact_decryption=False
-    and paper_adv_loss=False.
+    Train the defended system. The rounds, patience, local epochs and learning rate are those of the original
+    code. That code also had the errors that clamp_adv=True, exact_decryption=False and paper_adv_loss=False
+    bring back.
 
       patience          rounds without improvement before stopping; None trains for all max_rounds
       enable_defense    leave this on: without it, the server does not aggregate at all, so nothing is learned.
