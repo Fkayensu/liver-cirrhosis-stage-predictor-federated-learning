@@ -19,7 +19,7 @@ This version corrects errors in the attack simulation, the defense and the evalu
 | Attacks detected | 84.3% | 91.3% ± 4.4 |
 | Honest clients rejected by mistake | 0.15% | 2.2% ± 1.2 |
 
-These are means ± standard deviations over five random seeds, on test rows without an exact copy in the training set. The training settings are unchanged.
+These are means ± standard deviations over five random seeds, on test rows without an exact copy in the training set. The training settings are unchanged. The training set still has the repeated rows of the dataset. Without them, the accuracy of the defended system is 66.2% ± 1.7 (see the [limitations](CORRECTIONS.md#limitations-that-remain)).
 
 ![Initial Federated Learning Setup](fl_architecture.png)
 ![Defense-Enhanced Federated Learning Setup](FL-enhanced.png)
@@ -156,7 +156,7 @@ To repeat one run from the results table, choose a system (`defended`, `baseline
 python src/run_corrected.py defended 1 defended_1.json
 ```
 
-On one core of a server processor, a run takes between 3 and 30 minutes, depending on when training stops. With Python 3.13, PyTorch 2.16 and NumPy 2.5, the results repeat to the last digit (checked with seed 1). With other versions or on another type of processor, rounding differences can change when training stops, and with it the result.
+On one core of a server processor, a run takes between 3 and 30 minutes, depending on when training stops. With Python 3.13, PyTorch 2.16 and NumPy 2.5, the results repeat to the last digit (checked for all 15 runs behind the corrected results). With other versions or on another type of processor, rounding differences can change when training stops, and with it the result.
 
 To run all experiments and save the figures in `results/`:
 

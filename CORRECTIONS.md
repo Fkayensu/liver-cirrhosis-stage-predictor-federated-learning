@@ -65,11 +65,12 @@ These results replace those in the paper. They are means ± standard deviations 
 
 Longer training makes the same method more accurate. After 300 rounds with 10 local epochs and a learning rate of 0.003, the defended system has an accuracy of 78.2% ± 0.7. It detects 90.7% ± 1.4 of the attacks and rejects 0.7% ± 0.4 of the honest clients. The undefended system then has an accuracy of 78.9% ± 0.5 without attacks and 33.2% ± 2.7 under attack.
 
-These settings differ from the paper's, so they are not part of the corrected results. They were compared on the validation set and by cross-validation, but the test set was not used just once: six versions of this method were run on it. `results/corrected/runs.csv` has one row for every run. Its `version` column says which code and settings were used:
+These settings differ from the paper's, so they are not part of the corrected results. They were compared on the validation set and by cross-validation, but the test set was not used just once: seven versions of this method were run on it. `results/corrected/runs.csv` has one row for every run. Its `version` column says which code and settings were used:
 
 | `version` | Code and settings | `FL_CONFIG` to repeat it |
 |---|---|---|
 | `original_training_settings` | All corrections, same training settings as before (the corrected results above) | none |
+| `without_repeated_rows` | All corrections, same training settings as before, no repeated rows in the training set | none, but with the option `dedup_train` |
 | `10_epochs_300_rounds` | All corrections, 300 rounds, 10 local epochs, learning rate 0.003 | `{"local_epochs": 10, "local_lr": 0.003, "patience": null, "max_rounds": 300}` |
 | `30_epochs_200_rounds` | All corrections, 200 rounds, 30 local epochs (defended system only) | `{"patience": null, "max_rounds": 200}` |
 | `10_epochs_100_rounds` | All corrections, 100 rounds, 10 local epochs, learning rate 0.003 (defended system only) | `{"local_epochs": 10, "local_lr": 0.003, "patience": null, "max_rounds": 100}` |
@@ -80,14 +81,15 @@ For example:
 
 ```bash
 FL_CONFIG='{"patience": null, "max_rounds": 200}' python src/run_corrected.py defended 1 defended_1.json
+python src/run_corrected.py defended 1 defended_1.json dedup_train
 ```
 
-The defended runs of the last two versions do not repeat exactly (checked with seed 3), probably because they were made on a different processor. The settings in the table are not the reason: on the same processor, the code that made these runs and this code give the same results. For `corrections_1_to_8`, the repeat gave an accuracy of 74.5% instead of 73.2%, which is within the spread between seeds. All other runs that were repeated with this code and the software versions named in the README gave the same results to the last digit.
+The defended runs of the last two versions do not repeat exactly (checked with seed 3), probably because they were made with other software versions or on a different processor. The settings in the table are not the reason: on the same computer, the code that made these runs and this code give the same results. For `corrections_1_to_8`, the repeat gave an accuracy of 74.5% instead of 73.2%, which is within the spread between seeds. All other runs that were repeated with this code and the software versions named in the README gave the same results to the last digit.
 
 ## Limitations that remain
 
 - **The test patients are not new.** The 25,000 rows of the Kaggle dataset were generated from the records of 418 patients, and all patients in the test set also have rows in the training set. `python src/check_patient_overlap.py` shows this. The accuracy is therefore no estimate of performance on new patients.
-- **The training set still has repeated rows.** If they are removed as well (option `dedup_train`), 63% of the honest clients are rejected, because the thresholds of the clients' own checks were set on data with repeated rows. Accuracy on the validation set is then 70% instead of 75% (one run).
+- **The training set still has repeated rows.** Only 7,706 of its 19,956 rows are distinct. The repeats stay in because the thresholds of the clients' own checks were set on data that has them. If the repeats are removed too (option `dedup_train`), 64.7% ± 6.5 of the honest clients are rejected, and the accuracy of the defended system is 66.2% ± 1.7 instead of 74.8% ± 0.2. The undefended system then has an accuracy of 74.8% ± 0.7 without attacks and 43.2% ± 5.7 under attack.
 - **Detection is specific to the simulated attacks.** Every backdoor attack is caught by the client's data check, because the trigger shifts yes/no columns in which that check allows no change. Data poisoning is caught by the client's model check. Both checks run on the client, so a real attacker could skip them.
 - **The server detects only added noise.** Its anomaly score has a robust z-score term, but the median z-score of an update is always 1. What separates updates is the variance of their values. With five clients or fewer, the server never rejects any.
 - **There is no formal privacy guarantee.** The encryption is a simulation that adds a little noise, and no privacy budget (ε) has been calculated for the noise added to the gradients.
