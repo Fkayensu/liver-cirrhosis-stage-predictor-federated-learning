@@ -1,3 +1,4 @@
+import copy
 import torch
 import numpy as np
 from torch import nn, optim
@@ -99,26 +100,51 @@ def aggregate_models(global_model, client_models, client_data_sizes, encryption_
 def federated_learning_with_early_stopping(
     global_model,
     client_data,
-    X_test_tensor,
-    y_test_tensor,
-    max_rounds = 100,
+    X_val_tensor,
+    y_val_tensor,
+    max_rounds=100,
     patience=5,
     min_delta=0.001,
     enable_defense=True,
-    monitor=None
+    monitor=None,
+    local_epochs=30,
+    local_lr=0.001,
+    model_kwargs=None,
+    clamp_adv=False,
+    exact_decryption=True,
+    paper_adv_loss=True
 ):
+    """
+    Train the defended system. The rounds, patience, local epochs and learning rate are those of the original
+    code. clamp_adv=True, paper_adv_loss=False and exact_decryption=False switch corrections 8, 9 and 10 off.
+
+      patience          rounds without improvement before stopping; None trains for all max_rounds
+      enable_defense    leave this on: without it, the server does not aggregate at all, so nothing is learned.
+                        baseline_fl.py is the undefended system
+      model_kwargs      options of the clients' CirrhosisPredictor; must match those of global_model
+      clamp_adv, paper_adv_loss   adversarial training (clients_defense.py)
+      exact_decryption  decryption recovers the clients' weights exactly (encryption.py)
+
+    Returns the model of the last round, the validation accuracy after each round and the detection records.
+    For reference, the round with the best validation accuracy and its weights are kept as
+    global_model.best_round and global_model.best_round_state.
+    """
+    model_kwargs = model_kwargs or {}
     warmup_rounds = 2
     best_accuracy = 0
     rounds_without_improvement = 0
     accuracy_history = deque(maxlen=patience)
-    encryption_simulator = EncryptionSimulator()
+    encryption_simulator = EncryptionSimulator(exact=exact_decryption)
     defender = FederatedDefender(
-        validation_data=(X_test_tensor, y_test_tensor),
+        # Correction 5: the server checks the model on a separate validation set, not on the test set.
+        validation_data=(X_val_tensor, y_val_tensor),
         warmup_rounds=warmup_rounds,
         min_clients=max(5, len(client_data) // 4),
         encryption_simulator=encryption_simulator,
         monitor=monitor
     )
+
+    best_state, best_state_acc, best_round = None, -1.0, 0
 
     # Initialize lists for security metrics
     security_true_labels = []  # True malicious status
@@ -146,7 +172,7 @@ def federated_learning_with_early_stopping(
         'mitm': 0
     }
     
-    trigger_pattern = torch.ones_like(X_test_tensor[0]) * 0.1
+    trigger_pattern = torch.ones_like(X_val_tensor[0]) * 0.1
     
     monitor.record_scalability_metrics(len(client_data), sum(len(c[0]) for c in client_data))
     
@@ -200,36 +226,40 @@ def federated_learning_with_early_stopping(
 
             if not enhanced_local_data_validation(client_X, client_y):
                 print(f"Skipping client {client_idx + 1} due to poor data quality. Attack applied: {attack_type}")
+                # Correction 3: every rejected client counts as detected, malicious or not, so that honest clients
+                # rejected by their own checks count as false positives.
                 all_client_status[client_idx] = {
                     'is_malicious': attack_info['is_malicious'],
                     'attack_type': attack_type,
-                    'detected': attack_info['is_malicious'],
+                    'detected': True,
                     'skipped': True,
                     'score': 1000.0
                 }
-                if monitor and attack_info['is_malicious']:  # Record event explicitly
-                    monitor.record_security_event(client_idx, True, True, attack_type)
+                if monitor:
+                    monitor.record_security_event(client_idx, attack_info['is_malicious'], True, attack_type)
                 continue
             
             val_split = int(0.2 * len(client_X))
             x_train, x_val = client_X[:-val_split], client_X[-val_split:]
             y_train, y_val = client_y[:-val_split], client_y[-val_split:]
             
-            local_model = CirrhosisPredictor(global_model.fc[0].in_features)
+            local_model = CirrhosisPredictor(global_model.fc[0].in_features, **model_kwargs)
             local_model.load_state_dict(global_model.state_dict())
             
             client_model_state = client_local_train(
                 local_model,
                 data=(x_train, y_train),
-                epochs=30,
-                lr=0.001,
+                epochs=local_epochs,
+                lr=local_lr,
                 enable_dp=True,
                 dp_clip=1.0,
                 dp_noise_scale=0.01,
                 enable_adv=True,
                 adv_epsilon=0.1,
                 adv_ratio=0.5,
-                local_val_data=(x_val, y_val)
+                local_val_data=(x_val, y_val),
+                clamp_adv=clamp_adv,
+                paper_adv_loss=paper_adv_loss
             )
             
             if attack_type == 'model_poisoning':
@@ -240,6 +270,7 @@ def federated_learning_with_early_stopping(
                     round_attack_counters['model_poisoning'] += 1
                 attack_info = {'is_malicious': True, 'attack_type': 'model_poisoning'}
 
+            # Note: this checks the model as trained, before model poisoning, so it cannot catch that attack.
             if not enhanced_local_model_validation(
                 local_model, x_val, y_val,
                 accuracy_threshold=0.58,
@@ -251,12 +282,12 @@ def federated_learning_with_early_stopping(
                 all_client_status[client_idx] = {
                     'is_malicious': attack_info['is_malicious'],
                     'attack_type': attack_type,
-                    'detected': attack_info['is_malicious'],
+                    'detected': True,
                     'skipped': True,
                     'score': 1000.0
                 }
-                if monitor and attack_info['is_malicious']:  # Record event explicitly
-                    monitor.record_security_event(client_idx, True, True, attack_type)
+                if monitor:
+                    monitor.record_security_event(client_idx, attack_info['is_malicious'], True, attack_type)
                 continue
             
             encrypted_state = {
@@ -273,7 +304,8 @@ def federated_learning_with_early_stopping(
                     round_attack_counters['mitm'] += 1
                 attack_info = {'is_malicious': True, 'attack_type': 'mitm'}
             
-            encrypted_state.update(attack_info)
+            # Correction 1: the update is sent without its attack label. The label stays in all_client_status,
+            # for the evaluation only.
             client_models.append(encrypted_state)
             client_data_sizes.append(len(x_train))
             client_indices.append(client_idx)
@@ -297,22 +329,22 @@ def federated_learning_with_early_stopping(
             filtered_models = [client_models[i] for i in valid_indices]
             global_model = defender.secure_aggregate(global_model, filtered_models, client_data_sizes)
         
+        # Correction 4: a round with a rollback counts like any other, in the attack-specific metrics and in the
+        # early-stopping check.
         if not defender.verify_global_model(global_model):
             print("Model rollback due to verification failure")
-            rounds_without_improvement += 1
-            continue
-        
-        defender.update_reference(global_model.state_dict())
+        else:
+            defender.update_reference(global_model.state_dict())
 
         if monitor:
             monitor.stop_timer('round')
         
-        test_accuracy = evaluate_model(global_model, X_test_tensor, y_test_tensor)
-        print(f"Round {round+1}, Test Accuracy: {test_accuracy:.4f}")
-        round_accuracies.append(test_accuracy)  # Store accuracy
+        val_accuracy = evaluate_model(global_model, X_val_tensor, y_val_tensor)
+        print(f"Round {round+1}, Validation Accuracy: {val_accuracy:.4f}")
+        round_accuracies.append(val_accuracy)
 
         if monitor:
-            monitor.metrics['performance']['accuracy'].append(test_accuracy)
+            monitor.metrics['performance']['accuracy'].append(val_accuracy)
 
         # Collect security metrics
         for status in all_client_status:
@@ -330,16 +362,21 @@ def federated_learning_with_early_stopping(
                     attack_metrics[attack_type]['pred'].append(status['detected'])
                     attack_metrics[attack_type]['scores'].append(status['score'] if status['score'] is not None else 1000.0)
 
-        if test_accuracy > best_accuracy + min_delta:
-            best_accuracy = test_accuracy
+        if val_accuracy > best_state_acc:
+            best_state, best_state_acc, best_round = copy.deepcopy(global_model.state_dict()), val_accuracy, round + 1
+
+        if val_accuracy > best_accuracy + min_delta:
+            best_accuracy = val_accuracy
             rounds_without_improvement = 0
         else:
             rounds_without_improvement += 1
         
-        if rounds_without_improvement >= patience:
+        if patience is not None and rounds_without_improvement >= patience:
             print(f"Early stopping triggered. Best accuracy: {best_accuracy:.4f}")
             break
     
+    global_model.best_round, global_model.best_round_state = best_round, best_state
+
     print("\n=== Total Attack Simulation Summary (All Rounds) ===")
     for attack_type, count in total_attack_counters.items():
         print(f"{attack_type.replace('_', ' ').title()}: {count} instances")

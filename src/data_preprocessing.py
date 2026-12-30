@@ -1,11 +1,12 @@
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupShuffleSplit
 from sklearn.preprocessing import StandardScaler, LabelEncoder
 import torch
 
 def preprocess_data(data):
-    data = data.dropna()
+    """Encode features and labels. Scaling is done later, fitted on the training split only."""
+    data = data.dropna().reset_index(drop=True)
     target_column = 'Stage'
 
     X = data.drop(columns=[target_column])
@@ -15,10 +16,7 @@ def preprocess_data(data):
     label_encoder = LabelEncoder()
     y = label_encoder.fit_transform(y)
 
-    X = pd.get_dummies(X, drop_first=True)
-    scaler = StandardScaler()
-    X = scaler.fit_transform(X)
-
+    X = pd.get_dummies(X, drop_first=True).astype(float)
     return X, y
 
 def split_data_among_clients(X, y, num_clients):
@@ -30,14 +28,52 @@ def split_data_among_clients(X, y, num_clients):
         client_data.append((X[start_idx:end_idx], y[start_idx:end_idx]))
     return client_data
 
-def load_and_preprocess_data(file_path):
+def split_rows(X, y, val_size=0.1, test_size=0.1, random_state=42, dedup_train=False):
+    """
+    Row numbers of the training, validation and test sets.
+
+    Corrections 5 and 6: 15,361 of the 25,000 rows in the Kaggle dataset repeat an earlier row, so a random split
+    of the rows leaves most test rows with an exact copy in training. Here
+      - rows with identical features always end up in the same set, so no validation or test row was seen in
+        training;
+      - repeated rows are removed from the validation and test sets, and with dedup_train=True from the
+        training set too;
+      - the server gets a separate validation set for rollback and early stopping, so that the test set is not used
+        during training.
+    The rows of one patient can still be in more than one set: see the warning in the README and
+    check_patient_overlap.py.
+    """
+    groups = pd.util.hash_pandas_object(X, index=False).values
+    row_hash = pd.util.hash_pandas_object(pd.concat([X, pd.Series(y, name='y')], axis=1), index=False).values
+
+    idx = np.arange(len(X))
+    outer = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=random_state)
+    trval_idx, test_idx = next(outer.split(idx, y, groups))
+    inner = GroupShuffleSplit(n_splits=1, test_size=val_size / (1 - test_size), random_state=random_state)
+    tr_rel, val_rel = next(inner.split(trval_idx, y[trval_idx], groups[trval_idx]))
+    train_idx, val_idx = trval_idx[tr_rel], trval_idx[val_rel]
+
+    def unique(ix):
+        _, first = np.unique(row_hash[ix], return_index=True)
+        return ix[np.sort(first)]
+    val_idx, test_idx = unique(val_idx), unique(test_idx)
+    if dedup_train:
+        train_idx = unique(train_idx)
+    return train_idx, val_idx, test_idx
+
+def load_and_preprocess_data(file_path, dedup_train=False):
+    """
+    Load the data, split it (see split_rows) and scale it. The scaler is fitted on the training set only.
+
+    Returns: X_train, y_train, X_val, y_val, X_test, y_test as tensors.
+    """
     data = pd.read_csv(file_path)
     X, y = preprocess_data(data)
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.1, random_state=42)
+    train_idx, val_idx, test_idx = split_rows(X, y, dedup_train=dedup_train)
 
-    X_train_tensor = torch.tensor(X_train, dtype=torch.float32)
-    y_train_tensor = torch.tensor(y_train, dtype=torch.long)
-    X_test_tensor = torch.tensor(X_test, dtype=torch.float32)
-    y_test_tensor = torch.tensor(y_test, dtype=torch.long)
-
-    return X_train_tensor, y_train_tensor, X_test_tensor, y_test_tensor
+    scaler = StandardScaler().fit(X.values[train_idx])
+    tensors = []
+    for ix in (train_idx, val_idx, test_idx):
+        tensors.append(torch.tensor(scaler.transform(X.values[ix]), dtype=torch.float32))
+        tensors.append(torch.tensor(y[ix], dtype=torch.long))
+    return tuple(tensors)

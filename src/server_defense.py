@@ -1,3 +1,4 @@
+import copy
 import torch
 import numpy as np
 from scipy.stats import median_abs_deviation
@@ -59,12 +60,8 @@ class FederatedDefender:
             if self.monitor:
                 self.monitor.start_timer('aggregation')
                 self.monitor.stop_timer('aggregation')  # Keep timing consistent
-                # Log all clients (all skipped in this case)
-                for idx in range(len(all_client_status)):
-                    status = all_client_status[idx]
-                    if status is not None and status['skipped']:  # Only log processed clients
-                        print(f"Client {idx + 1}: is_attack={status['is_malicious']}, detected={status['detected']}, attack_type={status['attack_type']}")
-                        self.monitor.record_security_event(idx, status['is_malicious'], status['detected'], status['attack_type'])
+                # Correction 3: the training loop already records the clients rejected locally, so they are not
+                # recorded again here.
             return [], []
         
         if self.monitor:
@@ -82,12 +79,11 @@ class FederatedDefender:
         for i, vec in enumerate(param_matrix):
             z_scores = self._robust_zscore(vec)
             variance_score = np.var(vec) * 0.22  # Increased weight
-            kurtosis = np.mean((vec - np.mean(vec))**4) / (np.var(vec)**2 + 1e-8) * 0.5  # Increased weight
-            # Adjust backdoor detection sensitivity
-            backdoor_score = kurtosis * 1.5 if client_models[i].get('attack_type') == 'backdoor' else 0
-            # Add MITM-specific heuristic (e.g., check for high variance in encrypted updates)
-            mitm_score = variance_score * 2 if client_models[i].get('attack_type') == 'mitm' else 0
-            combined_score = np.median(z_scores) + variance_score + backdoor_score + mitm_score
+            # Correction 1: the score depends only on the values of the update, because the server cannot know
+            # which updates are attacks.
+            # Note: the median robust z-score is 1 for every update, because the MAD is by definition the
+            # median distance from the median. What tells updates apart is the variance of their values.
+            combined_score = np.median(z_scores) + variance_score
             client_scores.append(combined_score)
 
         valid_indices = self._dynamic_thresholding(np.array(client_scores))
@@ -171,7 +167,9 @@ class FederatedDefender:
                 return False
         
         if not self.best_global_model or accuracy > max(self.accuracy_history, default=0):
-            self.best_global_model = model.state_dict()
+            # Correction 4: state_dict() returns references to the live weights, so the best model is stored as a
+            # copy that later updates cannot change.
+            self.best_global_model = copy.deepcopy(model.state_dict())
             
         self.accuracy_history.append(accuracy)
         return True

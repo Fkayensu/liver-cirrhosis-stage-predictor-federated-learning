@@ -39,11 +39,10 @@ def add_dp_noise(model, noise_scale):
 # Adversarial Training Functions
 ######################################################################
 
-def generate_adversarial_examples(model, loss_fn, x, y, epsilon=0.1):
+def generate_adversarial_examples(model, loss_fn, x, y, epsilon=0.1, clamp_inputs=False):
     """
     Generate adversarial examples for a batch using the Fast Gradient Sign Method (FGSM).
-    Assumes input x is normalized (e.g., in [0,1]). The attack perturbs
-    a subset of the inputs by an amount 'epsilon'.
+    The attack perturbs the inputs by an amount 'epsilon'.
     """
     # Clone and set requires_grad to compute gradient w.r.t. input
     x_adv = x.clone().detach().requires_grad_(True)
@@ -53,8 +52,10 @@ def generate_adversarial_examples(model, loss_fn, x, y, epsilon=0.1):
     loss.backward()
     # FGSM update: add epsilon * sign(gradient)
     x_adv = x_adv + epsilon * x_adv.grad.sign()
-    # Clamp the adversarial examples to ensure valid input range; adjust if needed.
-    x_adv = torch.clamp(x_adv, 0, 1)
+    # Correction 8: the examples are not clamped to [0, 1]. The inputs are standardized (mean 0, SD 1), so a
+    # clamp would replace every negative value with 0. clamp_inputs=True brings it back.
+    if clamp_inputs:
+        x_adv = torch.clamp(x_adv, 0, 1)
     return x_adv.detach()
 
 ######################################################################
@@ -95,7 +96,7 @@ def local_model_validation(model, x_val, y_val, accuracy_threshold=0.5):
 def client_local_train(model, data, epochs=30, lr=0.001,
                        enable_dp=False, dp_clip=1.0, dp_noise_scale=0.01,
                        enable_adv=False, adv_epsilon=0.1, adv_ratio=0.5,
-                       local_val_data=None):
+                       local_val_data=None, clamp_adv=False, paper_adv_loss=True):
     """
     Extended local training routine that integrates:
       - Differential Privacy: Clipping gradients and adding noise.
@@ -114,6 +115,9 @@ def client_local_train(model, data, epochs=30, lr=0.001,
       adv_epsilon    : Perturbation magnitude for adversarial examples.
       adv_ratio      : Fraction of each batch to be replaced with adversarial examples.
       local_val_data : Tuple (x_val, y_val) for local model validation post-training.
+      clamp_adv      : True clamps the adversarial examples to [0, 1], as before correction 8.
+      paper_adv_loss : True trains on 0.5 * clean loss + 0.5 * adversarial loss, as intended. False also adds
+                       the gradient left over from generating the adversarial examples, as before correction 9.
       
     Returns:
       Updated model state_dict.
@@ -140,11 +144,15 @@ def client_local_train(model, data, epochs=30, lr=0.001,
                     adv_X = generate_adversarial_examples(model, criterion,
                                                           batch_X[:num_adv],
                                                           batch_y[:num_adv],
-                                                          epsilon=adv_epsilon)
+                                                          epsilon=adv_epsilon,
+                                                          clamp_inputs=clamp_adv)
                     adv_outputs = model(adv_X)
                     adv_loss = criterion(adv_outputs, batch_y[:num_adv])
                     # Combine the original and adversarial losses equally
                     loss = 0.5 * loss + 0.5 * adv_loss
+                    if paper_adv_loss:
+                        # Drop the parameter gradients left by generate_adversarial_examples
+                        optimizer.zero_grad()
             
             loss.backward()
             

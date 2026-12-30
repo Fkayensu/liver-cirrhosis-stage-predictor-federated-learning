@@ -29,7 +29,6 @@ def model_poisoning_attack(model_state_dict, attack_strength=2.0):
     for key, param in model_state_dict.items():
         noise = torch.randn_like(param) * attack_strength
         poisoned_state_dict[key] = param + noise
-    poisoned_state_dict['is_malicious'] = True
     return poisoned_state_dict
 
 def backdoor_attack(X, y, trigger_pattern, target_label, backdoor_ratio=0.1):
@@ -59,21 +58,20 @@ def backdoor_attack(X, y, trigger_pattern, target_label, backdoor_ratio=0.1):
     attack_info = {'is_malicious': True, 'attack_type': 'backdoor'}
     return X_backdoored, y_backdoored, attack_info
 
-# In attack_simulation.py
 def mitm_attack(model_update, attack_strength=2.0):
+    """
+    Simulate a man-in-the-middle attack that tampers with updates in transit by adding
+    Gaussian noise scaled by attack_strength to every transmitted parameter.
+
+    Correction 2: encrypted parameters are sent as arrays, so the attack changes those as well as tensors.
+    """
     modified_update = {}
     for key, param in model_update.items():
-        if isinstance(param, dict) and 'data' in param:  # Handle encrypted vector dictionary
-            noise = [np.random.randn() * attack_strength for _ in param['data']]
-            modified_update[key] = {
-                'data': [p + n for p, n in zip(param['data'], noise)],
-                'hash': param['hash'],  # Keep original hash to simulate tampering
-                'malicious': True
-            }
-        elif isinstance(param, torch.Tensor):
-            noise = torch.randn_like(param) * attack_strength
-            modified_update[key] = param + noise
+        if isinstance(param, torch.Tensor):
+            modified_update[key] = param + torch.randn_like(param) * attack_strength
+        elif isinstance(param, (list, np.ndarray)):
+            arr = np.asarray(param, dtype=np.float64)
+            modified_update[key] = arr + np.random.randn(*arr.shape) * attack_strength
         else:
             modified_update[key] = param
-    modified_update['is_malicious'] = True
     return modified_update

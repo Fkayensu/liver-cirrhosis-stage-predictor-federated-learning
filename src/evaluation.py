@@ -19,6 +19,22 @@ def evaluate_model(model, X, y):
         accuracy = (predictions == y).float().mean()
     return accuracy.item()
 
+def predict_proba(model, X):
+    """
+    Class probabilities for the given data.
+
+    Args:
+    model (torch.nn.Module): The model, with or without a softmax output layer.
+    X (torch.Tensor): Input features.
+
+    Returns:
+    torch.Tensor: One row per sample and one column per class.
+    """
+    model.eval()
+    with torch.no_grad():
+        outputs = model(X)
+    return outputs if isinstance(model.fc[-1], torch.nn.Softmax) else torch.softmax(outputs, dim=1)
+
 def calculate_metrics(model, X, y):
     """
     Calculate various performance metrics for the model.
