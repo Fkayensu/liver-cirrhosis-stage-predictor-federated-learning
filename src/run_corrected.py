@@ -1,17 +1,17 @@
 """
 One seeded run on the corrected data split, with the results written to a JSON file.
 
-usage: python src/run_corrected.py {defended|baseline|baseline_attacked} SEED OUT.json [dedup_train]
+usage: python src/run_corrected.py {defended|baseline|baseline_attacked} SEED OUT.json [keep_repeated_rows]
 
-  defended           the defended system under attack
-  baseline           the undefended system without attacks
-  baseline_attacked  the undefended system under the same mix of attacks
-  dedup_train        also removes repeated rows from the training set
+  defended            the defended system under attack
+  baseline            the undefended system without attacks
+  baseline_attacked   the undefended system under the same mix of attacks
+  keep_repeated_rows  leaves the repeated rows in the training set, as before correction 13
 
 The settings are the defaults of federated_learning.py and baseline_fl.py. To change them, set FL_CONFIG to a
 JSON object with any of: softmax_output, dropout, local_epochs, local_lr, patience, max_rounds, clamp_adv,
-exact_decryption, paper_adv_loss. The last three only affect the defended system. EVAL_TEST=0 leaves out the
-test set, for tuning.
+exact_decryption, paper_adv_loss, min_accuracy, max_loss, max_backdoor_rate. The last six only affect the
+defended system. EVAL_TEST=0 leaves out the test set, for tuning.
 """
 import contextlib
 import io
@@ -34,15 +34,16 @@ FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data
 MODES = ('defended', 'baseline', 'baseline_attacked')
 MODEL_SETTINGS = ('softmax_output', 'dropout')
 TRAINING_SETTINGS = ('local_epochs', 'local_lr', 'patience', 'max_rounds')
-DEFENSE_SETTINGS = ('clamp_adv', 'exact_decryption', 'paper_adv_loss')
+DEFENSE_SETTINGS = ('clamp_adv', 'exact_decryption', 'paper_adv_loss',
+                    'min_accuracy', 'max_loss', 'max_backdoor_rate')
 
-def run(mode, seed, config, dedup_train=False, evaluate_test=True):
+def run(mode, seed, config, keep_repeated_rows=False, evaluate_test=True):
     torch.set_num_threads(1)
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
 
-    X_train, y_train, X_val, y_val, X_test, y_test = load_and_preprocess_data(FILE_PATH, dedup_train=dedup_train)
+    X_train, y_train, X_val, y_val, X_test, y_test = load_and_preprocess_data(FILE_PATH, keep_repeated_rows)
     clients = split_data_among_clients(X_train, y_train, 20)
     model_kwargs = {k: config[k] for k in MODEL_SETTINGS if k in config}
     settings = {k: config[k] for k in TRAINING_SETTINGS if k in config}
@@ -98,13 +99,13 @@ def run(mode, seed, config, dedup_train=False, evaluate_test=True):
 
 def main():
     args = sys.argv[1:]
-    if len(args) not in (3, 4) or args[0] not in MODES or args[3:] not in ([], ['dedup_train']):
+    if len(args) not in (3, 4) or args[0] not in MODES or args[3:] not in ([], ['keep_repeated_rows']):
         sys.exit(__doc__)
     config = json.loads(os.environ.get('FL_CONFIG', '{}'))
     unknown = set(config) - set(MODEL_SETTINGS + TRAINING_SETTINGS + DEFENSE_SETTINGS)
     if unknown:
         sys.exit(f'Unknown settings in FL_CONFIG: {", ".join(sorted(unknown))}')
-    results = run(args[0], int(args[1]), config, dedup_train=len(args) == 4,
+    results = run(args[0], int(args[1]), config, keep_repeated_rows=len(args) == 4,
                   evaluate_test=os.environ.get('EVAL_TEST', '1') != '0')
     with open(args[2], 'w') as f:
         json.dump(results, f, indent=1)

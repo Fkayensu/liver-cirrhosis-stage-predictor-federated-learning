@@ -101,9 +101,9 @@ class TestCorrections(unittest.TestCase):
         train, val, test = ({tuple(row) for row in X.tolist()} for X in (X_train, X_val, X_test))
         self.assertFalse(train & test or train & val or val & test)
 
-    def test_validation_and_test_sets_have_no_repeated_rows(self):
+    def test_no_set_has_repeated_rows(self):
         splits = load_and_preprocess_data(os.path.join(ROOT, 'data', 'liver_cirrhosis.csv'))
-        for X, y in (splits[2:4], splits[4:6]):
+        for X, y in (splits[0:2], splits[2:4], splits[4:6]):
             self.assertFalse(pd.DataFrame(X.numpy()).assign(stage=y.numpy()).duplicated().any())
 
     def test_model_applies_no_softmax(self):
@@ -138,6 +138,33 @@ class TestCorrections(unittest.TestCase):
         self.assertEqual(len(used), len(expected))
         for gradient, want in zip(used, expected):
             self.assertTrue(torch.allclose(gradient, want, atol=1e-6))
+
+    def test_model_check_accepts_honest_clients_that_the_old_thresholds_reject(self):
+        # A network that predicts stage 3 if the first feature is positive, and stage 1 otherwise
+        model = CirrhosisPredictor(FEATURES)
+        layers = [layer for layer in model.fc if isinstance(layer, torch.nn.Linear)]
+        with torch.no_grad():
+            for layer in layers:
+                layer.weight.zero_()
+                layer.bias.zero_()
+                layer.weight[0, 0] = 1
+            layers[-1].weight[:, 0] = torch.tensor([0.0, 0.0, 2.0])
+            layers[-1].bias[0] = 1
+        # On the 20 rows that a client checks its model on, the accuracy is 0.50 and the loss 0.97. The network
+        # predicts 0.55 of them as stage 3.
+        X = torch.zeros(100, FEATURES)
+        X[:, 0] = torch.tensor([1.0] * 11 + [-1.0] * 9).repeat(5)
+        y = torch.tensor([2] * 5 + [0] * 6 + [0] * 5 + [1] * 4).repeat(5)
+
+        for old_threshold, rejected in (({}, 0), ({'min_accuracy': 0.58}, 6), ({'max_loss': 0.96}, 6),
+                                        ({'max_backdoor_rate': 0.5}, 6)):
+            monitor = PerformanceMonitor()
+            with mock.patch('federated_learning.client_local_train', lambda model, **_: model.state_dict()), \
+                    mock.patch('numpy.random.choice', return_value='none'), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                federated_learning.federated_learning_with_early_stopping(
+                    copy.deepcopy(model), [(X, y)] * 6, X, y, monitor=monitor, max_rounds=1, **old_threshold)
+            self.assertEqual(monitor.generate_report()['security']['fp'], rejected, old_threshold)
 
 if __name__ == '__main__':
     unittest.main()
