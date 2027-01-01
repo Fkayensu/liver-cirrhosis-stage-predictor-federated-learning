@@ -112,7 +112,10 @@ def federated_learning_with_early_stopping(
     model_kwargs=None,
     clamp_adv=False,
     exact_decryption=True,
-    paper_adv_loss=True
+    paper_adv_loss=True,
+    min_accuracy=0.48,
+    max_loss=1.8,
+    max_backdoor_rate=0.6
 ):
     """
     Train the defended system. The rounds, patience, local epochs and learning rate are those of the original
@@ -124,6 +127,8 @@ def federated_learning_with_early_stopping(
       model_kwargs      options of the clients' CirrhosisPredictor; must match those of global_model
       clamp_adv, paper_adv_loss   adversarial training (clients_defense.py)
       exact_decryption  decryption recovers the clients' weights exactly (encryption.py)
+      min_accuracy, max_loss, max_backdoor_rate   thresholds of the clients' model check (clients_defense.py).
+                        Correction 14: they were 0.58, 0.96 and 0.5, which fit only data with repeated rows
 
     Returns the model of the last round, the validation accuracy after each round and the detection records.
     For reference, the round with the best validation accuracy and its weights are kept as
@@ -273,10 +278,11 @@ def federated_learning_with_early_stopping(
             # Note: this checks the model as trained, before model poisoning, so it cannot catch that attack.
             if not enhanced_local_model_validation(
                 local_model, x_val, y_val,
-                accuracy_threshold=0.58,
-                loss_threshold=0.96,
+                accuracy_threshold=min_accuracy,
+                loss_threshold=max_loss,
                 consistency_threshold=0.65,
-                monitor=monitor
+                monitor=monitor,
+                backdoor_threshold=max_backdoor_rate
             ):
                 print(f"Client {client_idx + 1}: Skipping due to model poisoning detection.")
                 all_client_status[client_idx] = {

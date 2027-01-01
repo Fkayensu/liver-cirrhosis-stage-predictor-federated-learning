@@ -177,7 +177,8 @@ def enhanced_local_model_validation(model, x_val, y_val,
                                     loss_threshold=0.9,
                                     adv_epsilon=0.1,
                                     consistency_threshold=0.65,
-                                    monitor=None
+                                    monitor=None,
+                                    backdoor_threshold=0.5
                                     ):
     """
     Enhanced model validation to detect potential model poisoning.
@@ -194,6 +195,8 @@ def enhanced_local_model_validation(model, x_val, y_val,
       loss_threshold      : Maximum acceptable loss.
       adv_epsilon         : Perturbation magnitude for adversarial example generation.
       consistency_threshold: Minimum fraction of matching predictions on original and adversarial data.
+      backdoor_threshold  : The model fails if at least this fraction of the validation samples is predicted as the
+                            backdoor's target label once the trigger is added.
     
     Returns:
       True if the model passes validation; False otherwise.
@@ -232,7 +235,7 @@ def enhanced_local_model_validation(model, x_val, y_val,
     is_valid = (accuracy >= accuracy_threshold and 
                 loss <= loss_threshold and 
                 consistency >= consistency_threshold and 
-                backdoor_success_rate < 0.5)  # Flag if >50% samples predict target label)
+                backdoor_success_rate < backdoor_threshold)
 
     if monitor:
         monitor.stop_timer('validation')
