@@ -13,13 +13,13 @@ This version corrects errors in the attack simulation, the defense and the evalu
 
 | | Paper | Corrected |
 |---|---|---|
-| Accuracy of the defended system, under attack | 86.0% | 74.8% ± 0.2 |
-| Accuracy of an undefended system, without attacks | 90.1% | 76.6% ± 0.8 |
-| Accuracy of an undefended system, under attack | not tested | 46.8% ± 6.1 |
-| Attacks detected | 84.3% | 91.3% ± 4.4 |
-| Honest clients rejected by mistake | 0.15% | 2.2% ± 1.2 |
+| Accuracy of the defended system, under attack | 86.0% | 71.5% ± 0.8 |
+| Accuracy of an undefended system, without attacks | 90.1% | 74.8% ± 0.7 |
+| Accuracy of an undefended system, under attack | not tested | 43.2% ± 5.7 |
+| Attacks detected | 84.3% | 83.7% ± 4.7 |
+| Honest clients rejected by mistake | 0.15% | 1.3% ± 0.3 |
 
-These are means ± standard deviations over five random seeds, on test rows without an exact copy in the training set. The training settings are unchanged. The training set still has the repeated rows of the dataset. Without them, the accuracy of the defended system is 66.2% ± 1.7 (see the [limitations](CORRECTIONS.md#limitations-that-remain)).
+These are means ± standard deviations over five random seeds, on test rows without an exact copy in the training set. The repeated rows of the dataset are removed. The training settings are unchanged, but three thresholds of the clients' own checks are new: without the repeated rows, the old ones rejected 64.7% of the honest clients ([details](CORRECTIONS.md#thresholds-of-the-model-check)).
 
 ![Initial Federated Learning Setup](fl_architecture.png)
 ![Defense-Enhanced Federated Learning Setup](FL-enhanced.png)
@@ -67,7 +67,7 @@ liver-cirrhosis-stage-predictor-federated-learning/
 ### 1. Data Preprocessing (`data_preprocessing.py`)
 - Loads CSV data, removes rows with missing values, and encodes the target (`Stage`) as 0, 1, 2.
 - Applies one-hot encoding to categorical features and standardizes all features.
-- Splits data into training (19,956 rows), validation (969) and test (964) sets that share no identical rows, and distributes the training set among clients.
+- Splits data into training (7,706 rows), validation (969) and test (964) sets, and distributes the training set among clients. Repeated rows are removed, and the sets share no identical rows.
 
 ### 2. Model Architecture (`model.py`)
 - `CirrhosisPredictor`: A multi-layer perceptron with:
@@ -156,7 +156,7 @@ To repeat one run from the results table, choose a system (`defended`, `baseline
 python src/run_corrected.py defended 1 defended_1.json
 ```
 
-On one core of a server processor, a run takes between 3 and 30 minutes, depending on when training stops. With Python 3.13, PyTorch 2.16 and NumPy 2.5, the results repeat to the last digit (checked for all 15 runs behind the corrected results). With other versions or on another type of processor, rounding differences can change when training stops, and with it the result.
+On one core of a server processor, a run takes between 1 and 9 minutes, depending on when training stops. With Python 3.13, PyTorch 2.16 and NumPy 2.5, the results repeat to the last digit (checked for all 15 runs behind the corrected results). With other versions or on another type of processor, rounding differences can change when training stops, and with it the result.
 
 To run all experiments and save the figures in `results/`:
 
@@ -164,7 +164,7 @@ To run all experiments and save the figures in `results/`:
 python src/main.py
 ```
 
-This trains the defended system 33 times, which takes several hours.
+This trains the defended system 33 times, which takes a few hours.
 
 To test the corrections, which takes a few seconds:
 
@@ -185,12 +185,13 @@ python -m unittest discover tests
 ## Results
 
 - `results/corrected/runs.csv`: The results of every run on the test set, one row per run.
+- `results/corrected/threshold_tuning.csv`: The validation runs behind the new thresholds, one row per run.
 - `results/published/`: The figures and log from before the corrections. The results above replace them.
 
 ## Privacy and Security
 
 - Privacy: Data stays local and noise is added to the gradients, but there is no formal privacy guarantee.
-- Security: The defenses are designed for the simulated attacks. Backdoor and data poisoning attacks are caught by checks that run on the client, which a real attacker could skip.
+- Security: The defenses are designed for the simulated attacks. Backdoor attacks and most data poisoning attacks are caught by checks that run on the client, which a real attacker could skip.
 - Encryption: Simulated only. It does not protect model updates.
 
 [CORRECTIONS.md](CORRECTIONS.md#limitations-that-remain) has more on these limitations.
